@@ -1,12 +1,13 @@
 #pragma once
-#include <stdio.h>
-#include <stdlib.h>
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
 
 // http://www.obelisk.me.uk/6502/
 
 namespace m6502
 {
-	using SByte = char;
+	using SByte = signed char;
 	using Byte = unsigned char;
 	using Word = unsigned short;
 
@@ -25,10 +26,7 @@ struct m6502::Mem
 
 	void Initialise()
 	{
-		for ( u32 i = 0; i < MAX_MEM; i++ )
-		{
-			Data[i] = 0;
-		}
+		std::memset( Data, 0, MAX_MEM );
 	}
 
 	/** read 1 byte */
@@ -95,7 +93,7 @@ struct m6502::CPU
 
 	SByte FetchSByte( s32& Cycles, const Mem& memory )
 	{
-		return FetchByte( Cycles, memory );
+		return static_cast<SByte>( FetchByte( Cycles, memory ) );
 	}
 
 	Word FetchWord( s32& Cycles, const Mem& memory )
@@ -154,7 +152,7 @@ struct m6502::CPU
 
 	void PushWordToStack( s32& Cycles, Mem& memory, Word Value )
 	{
-		WriteByte( Value >> 8, Cycles, SPToAddress(), memory );
+		WriteByte( (Value >> 8) & 0xFF, Cycles, SPToAddress(), memory );
 		SP--;
 		WriteByte( Value & 0xFF, Cycles, SPToAddress(), memory );
 		SP--;
@@ -197,13 +195,16 @@ struct m6502::CPU
 		return Value;
 	}
 
-	/** Pop a 16-bit value from the stack */
+	/** Pop a 16-bit value from the stack (little-endian on page 1) */
 	Word PopWordFromStack( s32& Cycles, Mem& memory )
 	{
-		Word ValueFromStack = ReadWord( Cycles, SPToAddress()+1, memory );
+		const Word LoAddr = static_cast<Word>(0x100 | ((SP + 1) & 0xFF));
+		const Word HiAddr = static_cast<Word>(0x100 | ((SP + 2) & 0xFF));
+		const Byte LoByte = ReadByte( Cycles, LoAddr, memory );
+		const Byte HiByte = ReadByte( Cycles, HiAddr, memory );
 		SP += 2;
 		Cycles--;
-		return ValueFromStack;
+		return static_cast<Word>(LoByte | (HiByte << 8));
 	}
 
 	// Process status bits
